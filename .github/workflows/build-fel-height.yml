@@ -1,0 +1,56 @@
+
+name: Build Rivulet FEL + Height Audio
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Check Xcode
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Prepare secrets template
+        run: |
+          cp RivuletCore/Config/Secrets.swift.template RivuletCore/Config/Secrets.swift
+
+      - name: Build with FEL and Height Audio
+        run: |
+          python3 Scripts/enthusiast-build.py --fel --height-audio
+
+      - name: Compile tvOS app
+        run: |
+          xcodebuild \
+            -scheme Rivulet \
+            -configuration Release \
+            -sdk appletvos \
+            -destination 'generic/platform=tvOS' \
+            -derivedDataPath "$PWD/build/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/DerivedData/Build/Products/Release-appletvos/Rivulet.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry Rivulet-FEL-Height.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: Rivulet-FEL-Height-IPA
+          path: build/ipa/Rivulet-FEL-Height.ipa
+          if-no-files-found: error
